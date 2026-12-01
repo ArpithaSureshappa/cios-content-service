@@ -34,7 +34,9 @@ class CbServerPropertiesLtiTopicTest {
 
     @Test
     void failsToResolveWhenThePropertyIsNotSet() {
-        assertThrows(IllegalArgumentException.class, () -> resolveTopic(new MockEnvironment()));
+        MockEnvironment environment = new MockEnvironment();
+
+        assertThrows(IllegalArgumentException.class, () -> resolveTopic(environment));
     }
 
     @Test

@@ -97,7 +97,8 @@ class LtiServiceImplScoreTest {
         JsonNode report = sentReport();
         assertEquals(CONTENT_ID, report.path("contentId").asText());
         assertEquals(body, report.path("body"));
-        assertDoesNotThrow(() -> Instant.parse(report.path("receivedAt").asText()));
+        String receivedAt = report.path("receivedAt").asText();
+        assertDoesNotThrow(() -> Instant.parse(receivedAt));
     }
 
     @Test
