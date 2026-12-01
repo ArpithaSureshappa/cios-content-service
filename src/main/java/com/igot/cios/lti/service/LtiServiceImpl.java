@@ -2,15 +2,19 @@ package com.igot.cios.lti.service;
 
 import com.bazaarvoice.jolt.JsonUtils;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.MissingNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.igot.cios.dto.SBApiResponse;
 import com.igot.cios.plugins.DataTransformUtility;
+import com.igot.cios.util.CbServerProperties;
 import com.igot.cios.util.Constants;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.igot.common.auth.AccessTokenValidator;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -20,10 +24,14 @@ import javax.net.ssl.SSLException;
 import java.io.IOException;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -33,20 +41,27 @@ public class LtiServiceImpl implements LtiService {
 
     private static final int MAX_REDIRECT_HOPS = 3;
     private static final int CONNECTION_TIMEOUT_MS = 5000;
+    private static final List<String> MANDATORY_SCORE_FIELDS = List.of(Constants.BODY_USER_ID,
+            Constants.LTI_SCORE_TIMESTAMP, Constants.ACTIVITY_PROGRESS, Constants.GRADING_PROGRESS);
     private static final Pattern PARTNER_CODE_PATTERN = Pattern.compile("^[A-Za-z0-9._-]{1,100}$");
 
     private final DataTransformUtility dataTransformUtility;
     private final RestTemplate restTemplate;
     private final AccessTokenValidator accessTokenValidator;
     private final DeepLinkingJwtVerifier deepLinkingJwtVerifier;
+    private final KafkaTemplate<String, String> kafkaTemplate;
+    private final CbServerProperties cbServerProperties;
 
     @Autowired
     public LtiServiceImpl(DataTransformUtility dataTransformUtility, RestTemplate restTemplate,
-                          AccessTokenValidator accessTokenValidator, DeepLinkingJwtVerifier deepLinkingJwtVerifier) {
+                          AccessTokenValidator accessTokenValidator, DeepLinkingJwtVerifier deepLinkingJwtVerifier,
+                          KafkaTemplate<String, String> kafkaTemplate, CbServerProperties cbServerProperties) {
         this.dataTransformUtility = dataTransformUtility;
         this.restTemplate = restTemplate;
         this.accessTokenValidator = accessTokenValidator;
         this.deepLinkingJwtVerifier = deepLinkingJwtVerifier;
+        this.kafkaTemplate = kafkaTemplate;
+        this.cbServerProperties = cbServerProperties;
     }
 
     @Override
@@ -570,6 +585,98 @@ public class LtiServiceImpl implements LtiService {
         }
         return httpsUrlFailure(ltiConfig.path(Constants.TOOL_PUBLIC_JWKS_URL).asText(""),
                 Constants.MISSING_TOOL_PUBLIC_JWKS_URL, Constants.INVALID_TOOL_PUBLIC_JWKS_URL, partnerCode);
+    }
+
+    /**
+     * Accepts a Tool's score report. A report that lacks a mandatory value is refused with 400. A valid report that
+     * does not say the course is completed and fully graded is skipped with a 200 and an explanation. Only a
+     * completed and fully graded report is queued, untouched, for the enrolment service to process. It is keyed by
+     * the learner's user id so that one learner's reports are handled in order, and the call returns once Kafka has
+     * acknowledged it, so a Kafka outage is visible to the Tool instead of silently losing the report.
+     */
+    @Override
+    public SBApiResponse submitProgress(String contentId, JsonNode body) {
+        SBApiResponse response = SBApiResponse.createDefaultResponse(Constants.API_LTI_SCORES);
+        try {
+            validateScoreReport(contentId, body);
+            if (!isCompletedAndFullyGraded(body)) {
+                String activityProgress = textOf(body, Constants.ACTIVITY_PROGRESS);
+                String gradingProgress = textOf(body, Constants.GRADING_PROGRESS);
+                log.info("LtiServiceImpl::submitProgress: skipped the report of user {} for course {}: activity progress is {} and grading progress is {}, so the course is not completed yet",
+                        userIdOf(body), contentId, activityProgress, gradingProgress);
+                response.put(Constants.RESPONSE_KEY, Constants.SCORE_SKIPPED.formatted(activityProgress, gradingProgress));
+                return response;
+            }
+            publishScoreReport(userIdOf(body), buildScoreReport(contentId, body));
+            response.put(Constants.RESPONSE_KEY, Constants.SCORE_RECEIVED);
+            return response;
+        } catch (LtiReturnException e) {
+            return failedResponse(response, e.getMessage(), e.getStatus());
+        }
+    }
+
+    /** Checks only what the request itself carries, so that no other service is needed to answer. */
+    private void validateScoreReport(String contentId, JsonNode body) {
+        requireScoreValue(contentId, Constants.CONTENTID);
+        if (body == null || !body.isObject()) {
+            throw refusedScoreReport(Constants.INVALID_SCORE_BODY);
+        }
+        for (String field : MANDATORY_SCORE_FIELDS) {
+            requireScoreValue(textOf(body, field), field);
+        }
+    }
+
+    private void requireScoreValue(String value, String field) {
+        if (StringUtils.isBlank(value)) {
+            throw refusedScoreReport(Constants.MISSING_SCORE_FIELD + field);
+        }
+    }
+
+    private LtiReturnException refusedScoreReport(String reason) {
+        log.warn("LtiServiceImpl::submitProgress: refused the score report: {}", reason);
+        return new LtiReturnException(HttpStatus.BAD_REQUEST, reason);
+    }
+
+    private boolean isCompletedAndFullyGraded(JsonNode body) {
+        return Constants.ACTIVITY_COMPLETED.equalsIgnoreCase(textOf(body, Constants.ACTIVITY_PROGRESS))
+                && Constants.GRADING_FULLY_GRADED.equalsIgnoreCase(textOf(body, Constants.GRADING_PROGRESS));
+    }
+
+    private String textOf(JsonNode node, String field) {
+        JsonNode value = node.path(field);
+        return value.isValueNode() && !value.isNull() ? value.asText().trim() : "";
+    }
+
+    private ObjectNode buildScoreReport(String contentId, JsonNode body) {
+        ObjectNode scoreReport = JsonNodeFactory.instance.objectNode();
+        scoreReport.put(Constants.CONTENTID, contentId);
+        scoreReport.set(Constants.LTI_SCORE_BODY, body);
+        scoreReport.put(Constants.LTI_SCORE_RECEIVED_AT, Instant.now().toString());
+        return scoreReport;
+    }
+
+    private String userIdOf(JsonNode body) {
+        return StringUtils.trimToNull(textOf(body, Constants.BODY_USER_ID));
+    }
+
+    private void publishScoreReport(String userId, ObjectNode scoreReport) {
+        String topic = cbServerProperties.getLtiCourseProgressReportTopic();
+        String contentId = scoreReport.path(Constants.CONTENTID).asText();
+        try {
+            kafkaTemplate.send(topic, userId, scoreReport.toString())
+                    .get(Constants.KAFKA_SEND_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            log.error("LtiServiceImpl::publishScoreReport: interrupted while sending the report of user {} for course {} to topic {}, the Tool must send it again",
+                    userId, contentId, topic, e);
+            throw new LtiReturnException(HttpStatus.INTERNAL_SERVER_ERROR, Constants.SCORE_RECEIVE_FAILED);
+        } catch (ExecutionException | TimeoutException e) {
+            log.error("LtiServiceImpl::publishScoreReport: Kafka did not confirm the report of user {} for course {} on topic {} within {} seconds, the Tool must send it again",
+                    userId, contentId, topic, Constants.KAFKA_SEND_TIMEOUT_SECONDS, e);
+            throw new LtiReturnException(HttpStatus.INTERNAL_SERVER_ERROR, Constants.SCORE_RECEIVE_FAILED);
+        }
+        log.info("LtiServiceImpl::publishScoreReport: report of user {} for course {} queued on topic {}",
+                userId, contentId, topic);
     }
 
     private static String encode(String value) {

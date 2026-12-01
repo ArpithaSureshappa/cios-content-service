@@ -44,7 +44,7 @@ class LtiServiceImplDeepLinkingReturnTest {
 
     @BeforeEach
     void setUp() {
-        service = new LtiServiceImpl(dataTransformUtility, restTemplate, null, verifier);
+        service = new LtiServiceImpl(dataTransformUtility, restTemplate, null, verifier, null, null);
     }
 
     // ---------- helpers ----------

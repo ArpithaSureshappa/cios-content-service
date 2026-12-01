@@ -71,6 +71,9 @@ public class CbServerProperties {
     @Value("${kafka.topic.content.onboarding}")
     private String ciosContentOnboardTopic;
 
+    @Value("${kafka.topic.lti.course.progress.report}")
+    private String ltiCourseProgressReportTopic;
+
     @Value("${cios.content.cloud.folder.name}")
     private String ciosContentFileCloudFolderName;
 

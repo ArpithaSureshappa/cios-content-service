@@ -65,7 +65,7 @@ class LtiDeepLinkingReturnFlowTest {
         doReturn(courseraPartner()).when(dataTransformUtility).fetchPartnerInfoUsingApi(PARTNER_CODE);
         DeepLinkingJwtVerifier verifier = spy(new DeepLinkingJwtVerifier());
         doReturn(new JWKSet(toolKey.toPublicJWK()).toString()).when(verifier).fetchJwks(JWKS_URL);
-        LtiServiceImpl service = new LtiServiceImpl(dataTransformUtility, mock(RestTemplate.class), null, verifier);
+        LtiServiceImpl service = new LtiServiceImpl(dataTransformUtility, mock(RestTemplate.class), null, verifier, null, null);
         mockMvc = MockMvcBuilders.standaloneSetup(new LtiController(service)).build();
     }
 

@@ -373,6 +373,27 @@ public class Constants {
     public static final String TRANSFORM_SPEC_FAILED = "Unable to apply the transformContentViaApi spec for partner: ";
     public static final String TRANSFORM_NO_CONTENT_OBJECT = "The transformContentViaApi spec did not produce a content object for partner: ";
 
+    // LTI score API
+    public static final String API_LTI_SCORES = "api.lti.scores";
+    public static final String BODY_USER_ID = "userId";
+    public static final String LTI_SCORE_BODY = "body";
+    public static final String LTI_SCORE_RECEIVED_AT = "receivedAt";
+    public static final String SCORE_RECEIVED = "The score report was received and is under process.";
+    public static final String SCORE_RECEIVE_FAILED = "The score report could not be accepted at this time. Please send it again later.";
+    public static final String RESPONSE_KEY = "response";
+    public static final long KAFKA_SEND_TIMEOUT_SECONDS = 5;
+    public static final String LTI_SCORE_TIMESTAMP = "timestamp";
+    public static final String ACTIVITY_PROGRESS = "activityProgress";
+    public static final String GRADING_PROGRESS = "gradingProgress";
+    public static final String ACTIVITY_COMPLETED = "Completed";
+    public static final String GRADING_FULLY_GRADED = "FullyGraded";
+    public static final String MISSING_SCORE_FIELD = "Missing mandatory field: ";
+    public static final String INVALID_SCORE_BODY = "The request body must be a JSON object";
+    public static final String SCORE_SKIPPED = "The report was received but not processed, because the course is not completed yet. "
+            + "The activity progress is '%s' and the grading progress is '%s'. "
+            + "A course is recorded as completed only when the activity progress is 'Completed' "
+            + "and the grading progress is 'FullyGraded'.";
+
     private Constants() {
     }
 }
