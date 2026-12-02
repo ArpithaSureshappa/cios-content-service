@@ -1,5 +1,6 @@
 package com.igot.cios.lti.controller;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.igot.cios.dto.SBApiResponse;
 import com.igot.cios.lti.service.LtiService;
 import com.igot.cios.util.Constants;
@@ -18,6 +19,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -170,5 +172,44 @@ class LtiControllerTest {
 
         assertTrue(httpStatus >= 400, "a non-form body must not be accepted, got " + httpStatus);
         Mockito.verifyNoInteractions(ltiService);
+    }
+
+    @Test
+    void submitScore_passesTheContentIdAndBodyToTheServiceAndReturnsItsAnswer() throws Exception {
+        SBApiResponse response = SBApiResponse.createDefaultResponse(Constants.API_LTI_SCORES);
+        response.put(Constants.RESPONSE_KEY, Constants.SCORE_RECEIVED);
+        Mockito.when(ltiService.submitProgress(eq("ext_123"), any(JsonNode.class))).thenReturn(response);
+
+        mockMvc.perform(post("/ciosIntegration/lti/ags/lineitems/lineitem/scores")
+                        .param("contentId", "ext_123")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"userId\":\"user-123\",\"activityProgress\":\"Completed\"}"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.result.response").value(Constants.SCORE_RECEIVED));
+    }
+
+    @Test
+    void submitScore_withoutContentIdOrBody_stillReachesTheService() throws Exception {
+        SBApiResponse response = SBApiResponse.createDefaultResponse(Constants.API_LTI_SCORES);
+        response.put(Constants.RESPONSE_KEY, Constants.SCORE_RECEIVED);
+        Mockito.when(ltiService.submitProgress(isNull(), isNull())).thenReturn(response);
+
+        mockMvc.perform(post("/ciosIntegration/lti/ags/lineitems/lineitem/scores"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void submitScore_keepsTheStatusOfAFailure() throws Exception {
+        SBApiResponse response = SBApiResponse.createDefaultResponse(Constants.API_LTI_SCORES);
+        response.getParams().setStatus(Constants.FAILED);
+        response.getParams().setErrmsg(Constants.SCORE_RECEIVE_FAILED);
+        response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
+        Mockito.when(ltiService.submitProgress(eq("ext_123"), any())).thenReturn(response);
+
+        mockMvc.perform(post("/ciosIntegration/lti/ags/lineitems/lineitem/scores").param("contentId", "ext_123")
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.params.errmsg").value(Constants.SCORE_RECEIVE_FAILED));
     }
 }

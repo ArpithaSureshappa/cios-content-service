@@ -55,7 +55,7 @@ class LtiServiceImplDeepLinkingTest {
 
     @BeforeEach
     void setUp() {
-        service = new LtiServiceImpl(dataTransformUtility, restTemplate, accessTokenValidator, null);
+        service = new LtiServiceImpl(dataTransformUtility, restTemplate, accessTokenValidator, null, null, null);
         lenient().when(accessTokenValidator.fetchUserIdFromAccessToken(USER_TOKEN)).thenReturn(ADMIN_ID);
     }
 

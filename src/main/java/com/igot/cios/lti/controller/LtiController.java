@@ -1,5 +1,6 @@
 package com.igot.cios.lti.controller;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.igot.cios.dto.SBApiResponse;
 import com.igot.cios.lti.service.LtiService;
 import com.igot.cios.util.Constants;
@@ -53,6 +54,20 @@ public class LtiController {
             @RequestParam(value = Constants.DEEPLINK_JWT_PARAM, required = false) String jwt,
             @RequestParam(value = Constants.PARTNER_CODE, required = false) String partnerCode) {
         SBApiResponse response = ltiService.handleDeepLinkingReturn(jwt, partnerCode);
+        return ResponseEntity.status(response.getResponseCode())
+                .cacheControl(CacheControl.noStore())
+                .body(response);
+    }
+
+    /**
+     * Public endpoint a Tool calls to report a learner's score for a course. Nothing is validated here, see
+     * {@link LtiService#submitProgress}.
+     */
+    @PostMapping("/ags/lineitems/lineitem/scores")
+    public ResponseEntity<SBApiResponse> submitScore(
+            @RequestParam(value = Constants.CONTENTID, required = false) String contentId,
+            @RequestBody(required = false) JsonNode body) {
+        SBApiResponse response = ltiService.submitProgress(contentId, body);
         return ResponseEntity.status(response.getResponseCode())
                 .cacheControl(CacheControl.noStore())
                 .body(response);
