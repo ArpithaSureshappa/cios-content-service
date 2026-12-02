@@ -17,7 +17,6 @@ import org.springframework.web.bind.annotation.*;
 public class LtiController {
 
     private final LtiService ltiService;
-
     @Autowired
     public LtiController(LtiService ltiService) {
         this.ltiService = ltiService;
@@ -67,6 +66,7 @@ public class LtiController {
     public ResponseEntity<SBApiResponse> submitScore(
             @RequestParam(value = Constants.CONTENTID, required = false) String contentId,
             @RequestBody(required = false) JsonNode body) {
+        log.info("LtiController::submitScore contentId: {}, body: {}", contentId, body);
         SBApiResponse response = ltiService.submitProgress(contentId, body);
         return ResponseEntity.status(response.getResponseCode())
                 .cacheControl(CacheControl.noStore())

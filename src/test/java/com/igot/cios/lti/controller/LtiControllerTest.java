@@ -4,7 +4,14 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.igot.cios.dto.SBApiResponse;
 import com.igot.cios.lti.service.LtiService;
 import com.igot.cios.util.Constants;
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,6 +25,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.HashMap;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -38,6 +46,28 @@ class LtiControllerTest {
 
     @MockBean
     private LtiService ltiService;
+
+    private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
+    private final Logger controllerLogger = (Logger) LoggerFactory.getLogger(LtiController.class);
+
+    @BeforeEach
+    void captureLogs() {
+        logs.start();
+        controllerLogger.addAppender(logs);
+    }
+
+    @AfterEach
+    void releaseLogs() {
+        controllerLogger.detachAppender(logs);
+        logs.stop();
+    }
+
+    private void whenTheServiceAccepts() {
+        SBApiResponse response = SBApiResponse.createDefaultResponse(Constants.API_LTI_SCORES);
+        response.put(Constants.RESPONSE_KEY, Constants.SCORE_RECEIVED);
+        Mockito.when(ltiService.submitProgress(any(), any())).thenReturn(response);
+    }
+
 
     @Test
     void testOidcConnection_delegatesToServiceAndReturnsOk() throws Exception {
@@ -211,5 +241,29 @@ class LtiControllerTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.params.errmsg").value(Constants.SCORE_RECEIVE_FAILED));
+    }
+
+    @Test
+    void submitScore_logsTheContentIdAndTheBodyOnce() throws Exception {
+        whenTheServiceAccepts();
+
+        mockMvc.perform(post("/ciosIntegration/lti/ags/lineitems/lineitem/scores").param("contentId", "ext_123")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"userId\":\"learner-1\",\"activityProgress\":\"Completed\"}")).andExpect(status().isOk());
+
+        assertEquals(1, logs.list.size());
+        assertEquals(Level.INFO, logs.list.get(0).getLevel());
+        assertEquals("LtiController::submitScore contentId: ext_123, body: "
+                + "{\"userId\":\"learner-1\",\"activityProgress\":\"Completed\"}", logs.list.get(0).getFormattedMessage());
+    }
+
+    @Test
+    void submitScore_logsAMissingContentIdAndBodyAsNull() throws Exception {
+        whenTheServiceAccepts();
+
+        mockMvc.perform(post("/ciosIntegration/lti/ags/lineitems/lineitem/scores")
+                .contentType(MediaType.APPLICATION_JSON)).andExpect(status().isOk());
+
+        assertEquals("LtiController::submitScore contentId: null, body: null", logs.list.get(0).getFormattedMessage());
     }
 }
