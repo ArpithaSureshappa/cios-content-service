@@ -188,7 +188,7 @@ public class SSOServiceImpl implements SSOService {
         SBApiResponse response = SBApiResponse.createDefaultResponse(
                 isUpdate ? Constants.API_SSO_UPDATE : Constants.API_SSO_CREATE);
         if (StringUtils.isNotBlank(missing)) {
-            response.getParams().setErrmsg("Missing mandatory fields: " + missing);
+            response.getParams().setErrmsg(Constants.MISSING_MANDATORY_FIELDS + missing);
             response.getParams().setStatus(Constants.FAILED);
             return response;
         }
@@ -209,7 +209,7 @@ public class SSOServiceImpl implements SSOService {
         if (isUpdate) {
             ssoId = existingOpt.get().getSsoData().path(Constants.SSO_ID).asText("");
             if (StringUtils.isBlank(ssoId)) {
-                response.getParams().setErrmsg(Constants.MISSING_SSO_ID + " for partner: " + partnerId);
+                response.getParams().setErrmsg(Constants.MISSING_SSO_ID + Constants.FOR_PARTNER + partnerId);
                 response.getParams().setStatus(Constants.FAILED);
                 return response;
             }
@@ -218,7 +218,7 @@ public class SSOServiceImpl implements SSOService {
         } else {
             ssoId = dataTransformUtility.createSsoConfiguration(token, client);
             if (StringUtils.isBlank(ssoId)) {
-                response.getParams().setErrmsg("Failed to create LTI client in Keycloak");
+                response.getParams().setErrmsg(Constants.FAILED_TO_CREATE_LTI_CLIENT);
                 response.getParams().setStatus(Constants.FAILED);
                 return response;
             }
@@ -261,52 +261,53 @@ public class SSOServiceImpl implements SSOService {
         Map<String, Object> client = new HashMap<>();
         client.put(Constants.CLIENT_ID, clientId);
         client.put(Constants.NAME, "");
-        client.put("description", "");
+        client.put(Constants.DESCRIPTION, "");
         client.put(Constants.ROOT_URL, rootUrl);
-        client.put("adminUrl", "");
-        client.put("baseUrl", "/");
-        client.put("surrogateAuthRequired", false);
+        client.put(Constants.ADMIN_URL, "");
+        client.put(Constants.BASE_URL, Constants.ROOT_PATH);
+        client.put(Constants.SURROGATE_AUTH_REQUIRED, false);
         client.put(Constants.ENABLED, true);
-        client.put("alwaysDisplayInConsole", false);
-        client.put("clientAuthenticatorType", "client-jwt");
+        client.put(Constants.ALWAYS_DISPLAY_IN_CONSOLE, false);
+        client.put(Constants.CLIENT_AUTHENTICATOR_TYPE, Constants.CLIENT_AUTHENTICATOR_TYPE_CLIENT_JWT);
         client.put(Constants.REDIRECT_URIS, List.of(deepLinkingUrl, redirectLaunchUrl));
-        client.put("webOrigins", List.of("/*"));
-        client.put("notBefore", 0);
-        client.put("bearerOnly", false);
+        client.put(Constants.WEB_ORIGINS, List.of(Constants.WILDCARD_ORIGIN));
+        client.put(Constants.NOT_BEFORE, 0);
+        client.put(Constants.BEARER_ONLY, false);
         client.put(Constants.CONSENT_REQUIRED, false);
-        client.put("standardFlowEnabled", true);
-        client.put("implicitFlowEnabled", true);
-        client.put("directAccessGrantsEnabled", false);
-        client.put("serviceAccountsEnabled", true);
-        client.put("publicClient", false);
-        client.put("frontchannelLogout", true);
-        client.put(Constants.PROTOCOL, "openid-connect");
+        client.put(Constants.STANDARD_FLOW_ENABLED, true);
+        client.put(Constants.IMPLICIT_FLOW_ENABLED, true);
+        client.put(Constants.DIRECT_ACCESS_GRANTS_ENABLED, false);
+        client.put(Constants.SERVICE_ACCOUNTS_ENABLED, true);
+        client.put(Constants.PUBLIC_CLIENT, false);
+        client.put(Constants.FRONTCHANNEL_LOGOUT, true);
+        client.put(Constants.PROTOCOL, Constants.PROTOCOL_OPENID_CONNECT);
 
         Map<String, String> attrs = new HashMap<>();
-        attrs.put("oidc.ciba.grant.enabled", "false");
-        attrs.put("backchannel.logout.session.required", "true");
-        attrs.put("jwks.url", toolPublicJwksUrl);
-        attrs.put("token.endpoint.auth.signing.alg", "RS256");
-        attrs.put("oauth2.device.authorization.grant.enabled", "false");
-        attrs.put("display.on.consent.screen", "false");
-        attrs.put("use.jwks.url", "true");
-        attrs.put("backchannel.logout.revoke.offline.tokens", "false");
+        attrs.put(Constants.OIDC_CIBA_GRANT_ENABLED, Constants.FALSE);
+        attrs.put(Constants.BACKCHANNEL_LOGOUT_SESSION_REQUIRED, Constants.TRUE);
+        attrs.put(Constants.ATTRIBUTE_JWKS_URL, toolPublicJwksUrl);
+        attrs.put(Constants.TOKEN_ENDPOINT_AUTH_SIGNING_ALG, Constants.SIGNING_ALG_RS256);
+        attrs.put(Constants.OAUTH2_DEVICE_AUTHORIZATION_GRANT_ENABLED, Constants.FALSE);
+        attrs.put(Constants.DISPLAY_ON_CONSENT_SCREEN, Constants.FALSE);
+        attrs.put(Constants.USE_JWKS_URL, Constants.TRUE);
+        attrs.put(Constants.BACKCHANNEL_LOGOUT_REVOKE_OFFLINE_TOKENS, Constants.FALSE);
         client.put(Constants.ATTRIBUTES, attrs);
 
-        client.put("fullScopeAllowed", true);
-        client.put("nodeReRegistrationTimeout", -1);
+        client.put(Constants.FULL_SCOPE_ALLOWED, true);
+        client.put(Constants.NODE_RE_REGISTRATION_TIMEOUT, -1);
 
         client.put(Constants.DEFAULT_CLIENT_SCOPES, List.of(
-                "web-origins",
-                "https://purl.imsglobal.org/spec/lti-ags/scope/lineitem.readonly",
-                "https://purl.imsglobal.org/spec/lti-ags/scope/result.readonly",
-                "https://purl.imsglobal.org/spec/lti-ags/scope/score",
-                "https://purl.imsglobal.org/spec/lti-ags/scope/lineitem",
-                "roles",
-                "profile",
-                "email"
+                Constants.SCOPE_WEB_ORIGINS,
+                Constants.SCOPE_LTI_AGS_LINEITEM_READONLY,
+                Constants.SCOPE_LTI_AGS_RESULT_READONLY,
+                Constants.SCOPE_LTI_AGS_SCORE,
+                Constants.SCOPE_LTI_AGS_LINEITEM,
+                Constants.SCOPE_ROLES,
+                Constants.SCOPE_PROFILE,
+                Constants.SCOPE_EMAIL
         ));
-        client.put(Constants.OPTIONAL_CLIENT_SCOPES, List.of("address", "phone", "offline_access", "microprofile-jwt"));
+        client.put(Constants.OPTIONAL_CLIENT_SCOPES, List.of(
+                Constants.SCOPE_ADDRESS, Constants.SCOPE_PHONE, Constants.SCOPE_OFFLINE_ACCESS, Constants.SCOPE_MICROPROFILE_JWT));
 
         client.put(Constants.PROTOCOL_MAPPERS, buildLtiProtocolMappers());
         return client;
@@ -314,27 +315,27 @@ public class SSOServiceImpl implements SSOService {
 
     private List<Map<String, Object>> buildLtiProtocolMappers() {
         List<Map<String, Object>> mappers = new ArrayList<>();
-        mappers.add(sessionNoteMapper("Client IP Address", "clientAddress", "clientAddress"));
-        mappers.add(userAttributeMapper("email", "samlEmail", "email"));
-        mappers.add(sessionNoteMapper("Client ID", "client_id", "client_id"));
+        mappers.add(sessionNoteMapper(Constants.MAPPER_NAME_CLIENT_IP_ADDRESS, Constants.SESSION_NOTE_CLIENT_ADDRESS, Constants.SESSION_NOTE_CLIENT_ADDRESS));
+        mappers.add(userAttributeMapper(Constants.MAPPER_NAME_EMAIL, Constants.USER_ATTRIBUTE_SAML_EMAIL, Constants.CLAIM_NAME_EMAIL));
+        mappers.add(sessionNoteMapper(Constants.MAPPER_NAME_CLIENT_ID, Constants.SESSION_NOTE_CLIENT_ID, Constants.SESSION_NOTE_CLIENT_ID));
         mappers.add(ltiClaimsMapper());
-        mappers.add(sessionNoteMapper("Client Host", "clientHost", "clientHost"));
+        mappers.add(sessionNoteMapper(Constants.MAPPER_NAME_CLIENT_HOST, Constants.SESSION_NOTE_CLIENT_HOST, Constants.SESSION_NOTE_CLIENT_HOST));
         return mappers;
     }
 
     private Map<String, Object> sessionNoteMapper(String name, String userSessionNote, String claimName) {
         Map<String, Object> mapper = new HashMap<>();
         mapper.put(Constants.NAME, name);
-        mapper.put(Constants.PROTOCOL, "openid-connect");
-        mapper.put(Constants.PROTOCOL_MAPPER, "oidc-usersessionmodel-note-mapper");
+        mapper.put(Constants.PROTOCOL, Constants.PROTOCOL_OPENID_CONNECT);
+        mapper.put(Constants.PROTOCOL_MAPPER, Constants.PROTOCOL_MAPPER_SESSION_NOTE);
         mapper.put(Constants.CONSENT_REQUIRED, false);
         Map<String, String> config = new HashMap<>();
-        config.put("user.session.note", userSessionNote);
-        config.put("introspection.token.claim", "true");
-        config.put("id.token.claim", "true");
-        config.put("access.token.claim", "true");
-        config.put("claim.name", claimName);
-        config.put("jsonType.label", "String");
+        config.put(Constants.CONFIG_USER_SESSION_NOTE, userSessionNote);
+        config.put(Constants.CONFIG_INTROSPECTION_TOKEN_CLAIM, Constants.TRUE);
+        config.put(Constants.CONFIG_ID_TOKEN_CLAIM, Constants.TRUE);
+        config.put(Constants.CONFIG_ACCESS_TOKEN_CLAIM, Constants.TRUE);
+        config.put(Constants.CONFIG_CLAIM_NAME, claimName);
+        config.put(Constants.CONFIG_JSON_TYPE_LABEL, Constants.JSON_TYPE_STRING);
         mapper.put(Constants.CONFIG, config);
         return mapper;
     }
@@ -342,33 +343,33 @@ public class SSOServiceImpl implements SSOService {
     private Map<String, Object> userAttributeMapper(String name, String userAttribute, String claimName) {
         Map<String, Object> mapper = new HashMap<>();
         mapper.put(Constants.NAME, name);
-        mapper.put(Constants.PROTOCOL, "openid-connect");
-        mapper.put(Constants.PROTOCOL_MAPPER, "oidc-usermodel-attribute-mapper");
+        mapper.put(Constants.PROTOCOL, Constants.PROTOCOL_OPENID_CONNECT);
+        mapper.put(Constants.PROTOCOL_MAPPER, Constants.PROTOCOL_MAPPER_USER_ATTRIBUTE);
         mapper.put(Constants.CONSENT_REQUIRED, false);
         Map<String, String> config = new HashMap<>();
-        config.put("introspection.token.claim", "true");
-        config.put("userinfo.token.claim", "true");
-        config.put("user.attribute", userAttribute);
-        config.put("id.token.claim", "true");
-        config.put("lightweight.claim", "false");
-        config.put("access.token.claim", "true");
-        config.put("claim.name", claimName);
-        config.put("jsonType.label", "String");
+        config.put(Constants.CONFIG_INTROSPECTION_TOKEN_CLAIM, Constants.TRUE);
+        config.put(Constants.CONFIG_USERINFO_TOKEN_CLAIM, Constants.TRUE);
+        config.put(Constants.CONFIG_USER_ATTRIBUTE, userAttribute);
+        config.put(Constants.CONFIG_ID_TOKEN_CLAIM, Constants.TRUE);
+        config.put(Constants.CONFIG_LIGHTWEIGHT_CLAIM, Constants.FALSE);
+        config.put(Constants.CONFIG_ACCESS_TOKEN_CLAIM, Constants.TRUE);
+        config.put(Constants.CONFIG_CLAIM_NAME, claimName);
+        config.put(Constants.CONFIG_JSON_TYPE_LABEL, Constants.JSON_TYPE_STRING);
         mapper.put(Constants.CONFIG, config);
         return mapper;
     }
 
     private Map<String, Object> ltiClaimsMapper() {
         Map<String, Object> mapper = new HashMap<>();
-        mapper.put(Constants.NAME, "LTI 1.3 Claims");
-        mapper.put(Constants.PROTOCOL, "openid-connect");
-        mapper.put(Constants.PROTOCOL_MAPPER, "lti-claims-mapper");
+        mapper.put(Constants.NAME, Constants.MAPPER_NAME_LTI_CLAIMS);
+        mapper.put(Constants.PROTOCOL, Constants.PROTOCOL_OPENID_CONNECT);
+        mapper.put(Constants.PROTOCOL_MAPPER, Constants.PROTOCOL_MAPPER_LTI_CLAIMS);
         mapper.put(Constants.CONSENT_REQUIRED, false);
         Map<String, String> config = new HashMap<>();
-        config.put("id.token.claim", "true");
-        config.put("lightweight.claim", "false");
-        config.put("access.token.claim", "true");
-        config.put("userinfo.token.claim", "true");
+        config.put(Constants.CONFIG_ID_TOKEN_CLAIM, Constants.TRUE);
+        config.put(Constants.CONFIG_LIGHTWEIGHT_CLAIM, Constants.FALSE);
+        config.put(Constants.CONFIG_ACCESS_TOKEN_CLAIM, Constants.TRUE);
+        config.put(Constants.CONFIG_USERINFO_TOKEN_CLAIM, Constants.TRUE);
         mapper.put(Constants.CONFIG, config);
         return mapper;
     }
