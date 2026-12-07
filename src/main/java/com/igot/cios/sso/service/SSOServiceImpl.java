@@ -173,6 +173,206 @@ public class SSOServiceImpl implements SSOService {
         return response;
     }
 
+    /**
+     * Single entry point for both creating a brand-new LTI Keycloak client and updating an
+     * existing one - which path runs is decided internally by whether a config already exists
+     * for this partner, so callers (e.g. cb-pores-service's provider-update flow) don't need to
+     * track Keycloak client state themselves.
+     */
+    @Override
+    public SBApiResponse upsertLtiClient(JsonNode ltiDetails, String partnerId) {
+        String missing = validateMandatoryFields(ltiDetails, Constants.CLIENT_ID, Constants.TOOL_ISSUER,
+                Constants.DEEP_LINKING_URL, Constants.REDIRECT_LAUNCH_URL, Constants.TOOL_PUBLIC_JWKS_URL);
+        Optional<SSOConfiguration> existingOpt = ssoRepository.findById(partnerId);
+        boolean isUpdate = existingOpt.isPresent();
+        SBApiResponse response = SBApiResponse.createDefaultResponse(
+                isUpdate ? Constants.API_SSO_UPDATE : Constants.API_SSO_CREATE);
+        if (StringUtils.isNotBlank(missing)) {
+            response.getParams().setErrmsg("Missing mandatory fields: " + missing);
+            response.getParams().setStatus(Constants.FAILED);
+            return response;
+        }
+
+        String clientId = ltiDetails.get(Constants.CLIENT_ID).asText();
+        String toolIssuer = ltiDetails.get(Constants.TOOL_ISSUER).asText();
+        String deepLinkingUrl = ltiDetails.get(Constants.DEEP_LINKING_URL).asText();
+        String redirectLaunchUrl = ltiDetails.get(Constants.REDIRECT_LAUNCH_URL).asText();
+        String toolPublicJwksUrl = ltiDetails.get(Constants.TOOL_PUBLIC_JWKS_URL).asText();
+        String rootUrl = resolveRootUrlFromIssuer(toolIssuer);
+
+        String token = dataTransformUtility.getAdminAccessToken();
+        Map<String, Object> client = constructLtiClientPayload(clientId, rootUrl, deepLinkingUrl, redirectLaunchUrl, toolPublicJwksUrl);
+
+        Timestamp currentTime = new Timestamp(System.currentTimeMillis());
+        Timestamp createdOn;
+        String ssoId;
+        if (isUpdate) {
+            ssoId = existingOpt.get().getSsoData().path(Constants.SSO_ID).asText("");
+            if (StringUtils.isBlank(ssoId)) {
+                response.getParams().setErrmsg(Constants.MISSING_SSO_ID + " for partner: " + partnerId);
+                response.getParams().setStatus(Constants.FAILED);
+                return response;
+            }
+            dataTransformUtility.updateSsoConfiguration(token, ssoId, client);
+            createdOn = existingOpt.get().getCreatedOn();
+        } else {
+            ssoId = dataTransformUtility.createSsoConfiguration(token, client);
+            if (StringUtils.isBlank(ssoId)) {
+                response.getParams().setErrmsg("Failed to create LTI client in Keycloak");
+                response.getParams().setStatus(Constants.FAILED);
+                return response;
+            }
+            createdOn = currentTime;
+        }
+
+        ((ObjectNode) ltiDetails).put(Constants.SSO_ID, ssoId);
+        SSOConfiguration configuration = new SSOConfiguration();
+        configuration.setPartnerId(partnerId);
+        configuration.setSsoData(ltiDetails);
+        configuration.setCreatedOn(createdOn);
+        configuration.setUpdatedOn(currentTime);
+        SSOConfiguration savedResponse = ssoRepository.save(configuration);
+        Map<String, Object> result = objectMapper.convertValue(
+                savedResponse,
+                new TypeReference<Map<String, Object>>() {
+                }
+        );
+        response.setResult(result);
+        response.setResponseCode(HttpStatus.OK);
+        return response;
+    }
+
+    /**
+     * Keycloak issuer URLs here are {rootUrl}/auth/realms/{realm} - the client's own public-facing
+     * rootUrl is everything before "/auth/", with no separate per-partner input needed for it.
+     */
+    private String resolveRootUrlFromIssuer(String toolIssuer) {
+        int authIndex = toolIssuer.indexOf("/auth/");
+        return authIndex > 0 ? toolIssuer.substring(0, authIndex) : toolIssuer;
+    }
+
+    /**
+     * Mirrors the reference "lti-coursera" Keycloak client exactly (client-jwt + JWKS URL
+     * authentication, the 4 AGS scopes as default client scopes, the same 5 protocol mappers) -
+     * only the per-partner clientId/rootUrl/redirectUris/jwks.url vary.
+     */
+    private Map<String, Object> constructLtiClientPayload(String clientId, String rootUrl, String deepLinkingUrl,
+                                                            String redirectLaunchUrl, String toolPublicJwksUrl) {
+        Map<String, Object> client = new HashMap<>();
+        client.put(Constants.CLIENT_ID, clientId);
+        client.put(Constants.NAME, "");
+        client.put("description", "");
+        client.put(Constants.ROOT_URL, rootUrl);
+        client.put("adminUrl", "");
+        client.put("baseUrl", "/");
+        client.put("surrogateAuthRequired", false);
+        client.put(Constants.ENABLED, true);
+        client.put("alwaysDisplayInConsole", false);
+        client.put("clientAuthenticatorType", "client-jwt");
+        client.put(Constants.REDIRECT_URIS, List.of(deepLinkingUrl, redirectLaunchUrl));
+        client.put("webOrigins", List.of("/*"));
+        client.put("notBefore", 0);
+        client.put("bearerOnly", false);
+        client.put(Constants.CONSENT_REQUIRED, false);
+        client.put("standardFlowEnabled", true);
+        client.put("implicitFlowEnabled", true);
+        client.put("directAccessGrantsEnabled", false);
+        client.put("serviceAccountsEnabled", true);
+        client.put("publicClient", false);
+        client.put("frontchannelLogout", true);
+        client.put(Constants.PROTOCOL, "openid-connect");
+
+        Map<String, String> attrs = new HashMap<>();
+        attrs.put("oidc.ciba.grant.enabled", "false");
+        attrs.put("backchannel.logout.session.required", "true");
+        attrs.put("jwks.url", toolPublicJwksUrl);
+        attrs.put("token.endpoint.auth.signing.alg", "RS256");
+        attrs.put("oauth2.device.authorization.grant.enabled", "false");
+        attrs.put("display.on.consent.screen", "false");
+        attrs.put("use.jwks.url", "true");
+        attrs.put("backchannel.logout.revoke.offline.tokens", "false");
+        client.put(Constants.ATTRIBUTES, attrs);
+
+        client.put("fullScopeAllowed", true);
+        client.put("nodeReRegistrationTimeout", -1);
+
+        client.put(Constants.DEFAULT_CLIENT_SCOPES, List.of(
+                "web-origins",
+                "https://purl.imsglobal.org/spec/lti-ags/scope/lineitem.readonly",
+                "https://purl.imsglobal.org/spec/lti-ags/scope/result.readonly",
+                "https://purl.imsglobal.org/spec/lti-ags/scope/score",
+                "https://purl.imsglobal.org/spec/lti-ags/scope/lineitem",
+                "roles",
+                "profile",
+                "email"
+        ));
+        client.put(Constants.OPTIONAL_CLIENT_SCOPES, List.of("address", "phone", "offline_access", "microprofile-jwt"));
+
+        client.put(Constants.PROTOCOL_MAPPERS, buildLtiProtocolMappers());
+        return client;
+    }
+
+    private List<Map<String, Object>> buildLtiProtocolMappers() {
+        List<Map<String, Object>> mappers = new ArrayList<>();
+        mappers.add(sessionNoteMapper("Client IP Address", "clientAddress", "clientAddress"));
+        mappers.add(userAttributeMapper("email", "samlEmail", "email"));
+        mappers.add(sessionNoteMapper("Client ID", "client_id", "client_id"));
+        mappers.add(ltiClaimsMapper());
+        mappers.add(sessionNoteMapper("Client Host", "clientHost", "clientHost"));
+        return mappers;
+    }
+
+    private Map<String, Object> sessionNoteMapper(String name, String userSessionNote, String claimName) {
+        Map<String, Object> mapper = new HashMap<>();
+        mapper.put(Constants.NAME, name);
+        mapper.put(Constants.PROTOCOL, "openid-connect");
+        mapper.put(Constants.PROTOCOL_MAPPER, "oidc-usersessionmodel-note-mapper");
+        mapper.put(Constants.CONSENT_REQUIRED, false);
+        Map<String, String> config = new HashMap<>();
+        config.put("user.session.note", userSessionNote);
+        config.put("introspection.token.claim", "true");
+        config.put("id.token.claim", "true");
+        config.put("access.token.claim", "true");
+        config.put("claim.name", claimName);
+        config.put("jsonType.label", "String");
+        mapper.put(Constants.CONFIG, config);
+        return mapper;
+    }
+
+    private Map<String, Object> userAttributeMapper(String name, String userAttribute, String claimName) {
+        Map<String, Object> mapper = new HashMap<>();
+        mapper.put(Constants.NAME, name);
+        mapper.put(Constants.PROTOCOL, "openid-connect");
+        mapper.put(Constants.PROTOCOL_MAPPER, "oidc-usermodel-attribute-mapper");
+        mapper.put(Constants.CONSENT_REQUIRED, false);
+        Map<String, String> config = new HashMap<>();
+        config.put("introspection.token.claim", "true");
+        config.put("userinfo.token.claim", "true");
+        config.put("user.attribute", userAttribute);
+        config.put("id.token.claim", "true");
+        config.put("lightweight.claim", "false");
+        config.put("access.token.claim", "true");
+        config.put("claim.name", claimName);
+        config.put("jsonType.label", "String");
+        mapper.put(Constants.CONFIG, config);
+        return mapper;
+    }
+
+    private Map<String, Object> ltiClaimsMapper() {
+        Map<String, Object> mapper = new HashMap<>();
+        mapper.put(Constants.NAME, "LTI 1.3 Claims");
+        mapper.put(Constants.PROTOCOL, "openid-connect");
+        mapper.put(Constants.PROTOCOL_MAPPER, "lti-claims-mapper");
+        mapper.put(Constants.CONSENT_REQUIRED, false);
+        Map<String, String> config = new HashMap<>();
+        config.put("id.token.claim", "true");
+        config.put("lightweight.claim", "false");
+        config.put("access.token.claim", "true");
+        config.put("userinfo.token.claim", "true");
+        mapper.put(Constants.CONFIG, config);
+        return mapper;
+    }
+
     private String validateMandatoryFields(JsonNode node, String... fields) {
         List<String> missing = new ArrayList<>();
         for (String f : fields) {

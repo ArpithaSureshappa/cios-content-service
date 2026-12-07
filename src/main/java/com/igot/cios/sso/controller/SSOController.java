@@ -45,4 +45,10 @@ public class SSOController {
         return new ResponseEntity<>(response, response.getResponseCode());
     }
 
+    @PostMapping("/lti/upsert/{partnerCode}")
+    public ResponseEntity<SBApiResponse> upsertLtiClient(@RequestBody JsonNode ltiDetails, @PathVariable String partnerCode) {
+        SBApiResponse response = service.upsertLtiClient(ltiDetails, partnerCode);
+        return new ResponseEntity<>(response, response.getResponseCode());
+    }
+
 }
