@@ -62,9 +62,9 @@ public class LtiController {
      * Public endpoint a Tool calls to report a learner's score for a course. Nothing is validated here, see
      * {@link LtiService#submitProgress}.
      */
-    @PostMapping("/ags/lineitems/lineitem/scores")
+    @PostMapping("/ags/lineitems/{contentId}/lineitem/scores")
     public ResponseEntity<SBApiResponse> submitScore(
-            @RequestParam(value = Constants.CONTENTID, required = false) String contentId,
+            @PathVariable(value = Constants.CONTENTID, required = false) String contentId,
             @RequestBody(required = false) JsonNode body) {
         log.info("LtiController::submitScore contentId: {}, body: {}", contentId, body);
         SBApiResponse response = ltiService.submitProgress(contentId, body);

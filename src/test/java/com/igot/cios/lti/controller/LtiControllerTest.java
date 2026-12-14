@@ -210,23 +210,12 @@ class LtiControllerTest {
         response.put(Constants.RESPONSE_KEY, Constants.SCORE_RECEIVED);
         Mockito.when(ltiService.submitProgress(eq("ext_123"), any(JsonNode.class))).thenReturn(response);
 
-        mockMvc.perform(post("/ciosIntegration/lti/ags/lineitems/lineitem/scores")
-                        .param("contentId", "ext_123")
+        mockMvc.perform(post("/ciosIntegration/lti/ags/lineitems/ext_123/lineitem/scores")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"userId\":\"user-123\",\"activityProgress\":\"Completed\"}"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.result.response").value(Constants.SCORE_RECEIVED));
-    }
-
-    @Test
-    void submitScore_withoutContentIdOrBody_stillReachesTheService() throws Exception {
-        SBApiResponse response = SBApiResponse.createDefaultResponse(Constants.API_LTI_SCORES);
-        response.put(Constants.RESPONSE_KEY, Constants.SCORE_RECEIVED);
-        Mockito.when(ltiService.submitProgress(isNull(), isNull())).thenReturn(response);
-
-        mockMvc.perform(post("/ciosIntegration/lti/ags/lineitems/lineitem/scores"))
-                .andExpect(status().isOk());
     }
 
     @Test
@@ -237,7 +226,7 @@ class LtiControllerTest {
         response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
         Mockito.when(ltiService.submitProgress(eq("ext_123"), any())).thenReturn(response);
 
-        mockMvc.perform(post("/ciosIntegration/lti/ags/lineitems/lineitem/scores").param("contentId", "ext_123")
+        mockMvc.perform(post("/ciosIntegration/lti/ags/lineitems/ext_123/lineitem/scores")
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.params.errmsg").value(Constants.SCORE_RECEIVE_FAILED));
@@ -247,7 +236,7 @@ class LtiControllerTest {
     void submitScore_logsTheContentIdAndTheBodyOnce() throws Exception {
         whenTheServiceAccepts();
 
-        mockMvc.perform(post("/ciosIntegration/lti/ags/lineitems/lineitem/scores").param("contentId", "ext_123")
+        mockMvc.perform(post("/ciosIntegration/lti/ags/lineitems/ext_123/lineitem/scores")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"userId\":\"learner-1\",\"activityProgress\":\"Completed\"}")).andExpect(status().isOk());
 
@@ -255,15 +244,5 @@ class LtiControllerTest {
         assertEquals(Level.INFO, logs.list.get(0).getLevel());
         assertEquals("LtiController::submitScore contentId: ext_123, body: "
                 + "{\"userId\":\"learner-1\",\"activityProgress\":\"Completed\"}", logs.list.get(0).getFormattedMessage());
-    }
-
-    @Test
-    void submitScore_logsAMissingContentIdAndBodyAsNull() throws Exception {
-        whenTheServiceAccepts();
-
-        mockMvc.perform(post("/ciosIntegration/lti/ags/lineitems/lineitem/scores")
-                .contentType(MediaType.APPLICATION_JSON)).andExpect(status().isOk());
-
-        assertEquals("LtiController::submitScore contentId: null, body: null", logs.list.get(0).getFormattedMessage());
     }
 }
