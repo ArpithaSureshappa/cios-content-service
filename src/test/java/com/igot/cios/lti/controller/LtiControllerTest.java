@@ -210,7 +210,7 @@ class LtiControllerTest {
         response.put(Constants.RESPONSE_KEY, Constants.SCORE_RECEIVED);
         Mockito.when(ltiService.submitProgress(eq("ext_123"), any(JsonNode.class))).thenReturn(response);
 
-        mockMvc.perform(post("/ciosIntegration/lti/ags/lineitems/ext_123/lineitem/scores")
+        mockMvc.perform(post("/ciosIntegration/lti/ags/lineitems/lineitem/scores?contentId=ext_123")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"userId\":\"user-123\",\"activityProgress\":\"Completed\"}"))
                 .andExpect(status().isOk())
@@ -226,7 +226,7 @@ class LtiControllerTest {
         response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
         Mockito.when(ltiService.submitProgress(eq("ext_123"), any())).thenReturn(response);
 
-        mockMvc.perform(post("/ciosIntegration/lti/ags/lineitems/ext_123/lineitem/scores")
+        mockMvc.perform(post("/ciosIntegration/lti/ags/lineitems/lineitem/scores?contentId=ext_123")
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.params.errmsg").value(Constants.SCORE_RECEIVE_FAILED));
@@ -236,7 +236,7 @@ class LtiControllerTest {
     void submitScore_logsTheContentIdAndTheBodyOnce() throws Exception {
         whenTheServiceAccepts();
 
-        mockMvc.perform(post("/ciosIntegration/lti/ags/lineitems/ext_123/lineitem/scores")
+        mockMvc.perform(post("/ciosIntegration/lti/ags/lineitems/lineitem/scores?contentId=ext_123")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"userId\":\"learner-1\",\"activityProgress\":\"Completed\"}")).andExpect(status().isOk());
 
