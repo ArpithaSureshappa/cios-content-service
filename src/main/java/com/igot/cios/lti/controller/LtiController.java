@@ -83,4 +83,28 @@ public class LtiController {
                 .cacheControl(CacheControl.noStore())
                 .body(response);
     }
+
+    /**
+     * The AGS "lineitems" collection endpoint - the {@code lineitems} claim's target. Logging only for now.
+     */
+    @GetMapping("/ags/lineitems")
+    public ResponseEntity<SBApiResponse> getLineItems(
+            @RequestParam(required = false) String resourceLinkId,
+            @RequestParam(required = false) String tag,
+            @RequestParam(required = false) Integer limit) {
+        log.info("LtiController::getLineItems resourceLinkId: {}, tag: {}, limit: {}", resourceLinkId, tag, limit);
+        SBApiResponse response = SBApiResponse.createDefaultResponse(Constants.API_LTI_LINEITEMS);
+        return ResponseEntity.status(response.getResponseCode())
+                .cacheControl(CacheControl.noStore())
+                .body(response);
+    }
+
+    @PostMapping("/ags/lineitems")
+    public ResponseEntity<SBApiResponse> createLineItem(@RequestBody(required = false) JsonNode body) {
+        log.info("LtiController::createLineItem body: {}", body);
+        SBApiResponse response = SBApiResponse.createDefaultResponse(Constants.API_LTI_LINEITEMS);
+        return ResponseEntity.status(response.getResponseCode())
+                .cacheControl(CacheControl.noStore())
+                .body(response);
+    }
 }

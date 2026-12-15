@@ -375,6 +375,7 @@ public class Constants {
 
     // LTI score API
     public static final String API_LTI_SCORES = "api.lti.scores";
+    public static final String API_LTI_LINEITEMS = "api.lti.lineitems";
     public static final String BODY_USER_ID = "userId";
     public static final String LTI_SCORE_BODY = "body";
     public static final String LTI_SCORE_RECEIVED_AT = "receivedAt";
