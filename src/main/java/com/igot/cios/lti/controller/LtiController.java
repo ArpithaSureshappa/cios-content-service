@@ -72,4 +72,15 @@ public class LtiController {
                 .cacheControl(CacheControl.noStore())
                 .body(response);
     }
+
+    @PostMapping("/ags/lineitems/lineitem/scores")
+    public ResponseEntity<SBApiResponse> submitScoreCoursera(
+            @RequestParam(value = Constants.CONTENTID, required = false) String contentId,
+            @RequestBody(required = false) JsonNode body) {
+        log.info("LtiController::submitScoreCoursera contentId: {}, body: {}", contentId, body);
+        SBApiResponse response = ltiService.submitProgress(contentId, body);
+        return ResponseEntity.status(response.getResponseCode())
+                .cacheControl(CacheControl.noStore())
+                .body(response);
+    }
 }
