@@ -72,4 +72,15 @@ public class LtiController {
                 .cacheControl(CacheControl.noStore())
                 .body(response);
     }
+
+
+    @PostMapping("/lineitems/lineitem/scores")
+    public ResponseEntity<Void> publishScore(@RequestHeader("Authorization") String authorization,
+                                             @RequestParam String externalId,
+                                             @RequestParam String partnerCode,
+                                             @RequestBody JsonNode scoreDto) {
+        log.info("AgsController::publishScore: partnerCode={}, externalId={}, scores={}, authorization={}", partnerCode, externalId, scoreDto, authorization);
+        // agsService.publishScore(partnerCode, externalId, scoreDto);
+        return ResponseEntity.ok().build();
+    }
 }
