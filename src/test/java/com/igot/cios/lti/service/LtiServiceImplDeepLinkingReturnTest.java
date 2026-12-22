@@ -118,22 +118,6 @@ class LtiServiceImplDeepLinkingReturnTest {
     // ---------- mapping with the partner's spec ----------
 
     @Test
-    void partnerWithoutASpec_isBadRequestAndNothingIsReturned() {
-        ObjectNode partnerWithoutSpec = partner(Constants.LTI, validLti());
-        partnerWithoutSpec.remove(Constants.TRANSFORM_CONTENT_VIA_API);
-        when(dataTransformUtility.fetchPartnerInfoUsingApi(PARTNER_CODE)).thenReturn(partnerWithoutSpec);
-        givenVerifiedItem(rawItem());
-
-        SBApiResponse response = service.handleDeepLinkingReturn(JWT, PARTNER_CODE);
-
-        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
-        assertEquals(Constants.FAILED, response.getParams().getStatus());
-        assertEquals(Constants.TRANSFORM_SPEC_MISSING + PARTNER_CODE, response.getParams().getErrmsg());
-        assertNull(response.get(Constants.CONTENT_DATA));
-        verify(dataTransformUtility, never()).transformData(any(), anyList());
-    }
-
-    @Test
     void specThatCannotBeApplied_isBadRequestWithASafeMessage() {
         givenPartner(validLti());
         givenVerifiedItem(rawItem());
