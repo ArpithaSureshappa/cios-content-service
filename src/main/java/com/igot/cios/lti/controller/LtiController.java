@@ -73,13 +73,16 @@ public class LtiController {
                 .body(response);
     }
 
-
-    @PostMapping("/lineitems/lineitem/scores")
+    /**
+     * IBM's Tool posts scores keyed by externalId+partnerCode instead of contentId - see
+     * {@link #submitScore} for the Coursera-style flow this is disambiguated from by request params.
+     */
+    @PostMapping(value = "/ags/lineitems/lineitem/scores", params = {"externalId", Constants.PARTNER_CODE})
     public ResponseEntity<Void> publishScore(@RequestHeader("Authorization") String authorization,
                                              @RequestParam String externalId,
-                                             @RequestParam String partnerCode,
+                                             @RequestParam(Constants.PARTNER_CODE) String partnerCode,
                                              @RequestBody JsonNode scoreDto) {
-        log.info("AgsController::publishScore: partnerCode={}, externalId={}, scores={}, authorization={}", partnerCode, externalId, scoreDto, authorization);
+        log.info("LtiController::publishScore: partnerCode={}, externalId={}, scores={}, authorization={}", partnerCode, externalId, scoreDto, authorization);
         // agsService.publishScore(partnerCode, externalId, scoreDto);
         return ResponseEntity.ok().build();
     }
