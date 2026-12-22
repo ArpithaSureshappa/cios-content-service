@@ -115,7 +115,7 @@ class LtiServiceImplDeepLinkingReturnTest {
         assertEquals(mapped, response.get(Constants.CONTENT_DATA));
     }
 
-    // ---------- mapping with the partner's spec ----------
+    // ---------- mapping with the shared spec ----------
 
     @Test
     void specThatCannotBeApplied_isBadRequestWithASafeMessage() {
